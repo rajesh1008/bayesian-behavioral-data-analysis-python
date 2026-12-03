@@ -147,6 +147,255 @@ def listing_05_06():
     post_mean = integrate.trapezoid(lam_grid * post_pdf, lam_grid)
     print(f"MLE={lam_grid[np.argmax(lik)]:.4f}, MargLik={marg_lik:.6f}, PostMean={post_mean:.4f}")
 
+def listing_05_07():
+    """Chapter 05, Code Listing 7."""
+    # [Verified Python — Executed]
+    import numpy as np
+    from scipy import stats, optimize
+    import pandas as pd
+
+
+    def binom_loglik(theta, x, n):
+        """Natural log-likelihood (omitting constant log C(n, x)) for Binomial(n, theta)."""
+        t1 = 0.0 if x == 0 else x * np.log(theta)
+        t2 = 0.0 if x == n else (n - x) * np.log(1.0 - theta)
+        return t1 + t2
+
+
+    def norm_loglik(theta, x, n):
+        """Normalized log-likelihood l(theta) - l(theta_hat) <= 0."""
+        p_hat = x / n
+        return binom_loglik(theta, x, n) - binom_loglik(p_hat, x, n)
+
+
+    def numerical_curvature(x, n, h=1e-5):
+        """Central finite-difference estimate of Observed Fisher Information -l''(p_hat)."""
+        p_hat = x / n
+        if p_hat <= h or p_hat >= 1.0 - h:
+            return np.nan  # Boundary: interior two-sided derivative does not exist
+        d2 = (
+            binom_loglik(p_hat + h, x, n)
+            - 2.0 * binom_loglik(p_hat, x, n)
+            + binom_loglik(p_hat - h, x, n)
+        ) / (h ** 2)
+        return -d2
+
+
+    cutoff_95 = -0.5 * stats.chi2.ppf(0.95, df=1)  # -1.920729
+    z_95 = stats.norm.ppf(0.975)                   #  1.959964
+
+    cases = [
+        ("Fig 5.3A (n=10)", 7, 10),
+        ("Fig 5.3A (n=40)", 28, 40),
+        ("Fig 5.3A (n=160)", 112, 160),
+        ("Near-Boundary (n=40)", 38, 40),
+        ("Exact Boundary (n=10)", 10, 10),
+    ]
+
+    rows = []
+    for label, x, n in cases:
+        p_hat = x / n
+        J_exact = np.inf if (x == 0 or x == n) else n / (p_hat * (1.0 - p_hat))
+        J_num = numerical_curvature(x, n)
+        se_wald = np.sqrt(p_hat * (1.0 - p_hat) / n)
+        wald_lo, wald_hi = p_hat - z_95 * se_wald, p_hat + z_95 * se_wald
+
+        lr_lo = 0.0 if x == 0 else optimize.brentq(
+            lambda t: norm_loglik(t, x, n) - cutoff_95, 1e-12, p_hat
+        )
+        lr_hi = 1.0 if x == n else optimize.brentq(
+            lambda t: norm_loglik(t, x, n) - cutoff_95, p_hat, 1.0 - 1e-12
+        )
+        rows.append({
+            "Case": label,
+            "p_hat": p_hat,
+            "J_exact": J_exact,
+            "J_num": J_num,
+            "Wald_95%": f"[{wald_lo:.3f}, {wald_hi:.3f}]",
+            "Exact_LR_95%": f"[{lr_lo:.3f}, {lr_hi:.3f}]",
+        })
+
+    df_lab1 = pd.DataFrame(rows)
+    print(f"95% Likelihood-Ratio Cutoff: {cutoff_95:.4f} (relative likelihood = {np.exp(cutoff_95):.4f})\n")
+    print(df_lab1.to_string(index=False))
+
+def listing_05_08():
+    """Chapter 05, Code Listing 8."""
+    # [Verified Python — Executed]
+    import numpy as np
+    from scipy import stats
+    import pandas as pd
+
+    rng = np.random.default_rng(42)
+    n_trials = 40
+    n_sims = 20_000
+    z_95 = stats.norm.ppf(0.975)
+    thetas = [0.50, 0.70, 0.90, 0.98]
+
+    sim_rows = []
+    for th in thetas:
+        x_sim = rng.binomial(n=n_trials, p=th, size=n_sims)
+        p_hat_sim = x_sim / n_trials
+        emp_se = np.sqrt(np.var(p_hat_sim, ddof=1))
+
+        # Analytical Expected Fisher Information on probability vs. logit scales
+        I_theta = n_trials / (th * (1.0 - th))
+        crlb_se = 1.0 / np.sqrt(I_theta)
+        I_logit = n_trials * th * (1.0 - th)
+
+        # Check empirical 95% coverage of the naive plug-in Wald interval
+        se_hat = np.sqrt(p_hat_sim * (1.0 - p_hat_sim) / n_trials)
+        covered = ((p_hat_sim - z_95 * se_hat) <= th) & (th <= (p_hat_sim + z_95 * se_hat))
+
+        sim_rows.append({
+            "theta_true": th,
+            "I(theta)": round(I_theta, 2),
+            "I(logit)": round(I_logit, 3),
+            "CRLB_SE": round(crlb_se, 4),
+            "Emp_SE": round(emp_se, 4),
+            "Wald_95%_Cov": f"{covered.mean() * 100:.2f}%",
+            "Boundary_Hits": int(np.sum(x_sim == n_trials)),
+        })
+
+    df_lab2 = pd.DataFrame(sim_rows)
+    print(df_lab2.to_string(index=False))
+
+def listing_05_09():
+    """Chapter 05, Code Listing 9."""
+    # [Verified Python — Executed]
+    import numpy as np
+    import pandas as pd
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(42)
+    N_pop = 100_000
+    se, sp = 0.95, 0.90
+    fpr = 1.0 - sp
+    prevalences = [0.005, 0.01, 0.05, 0.10, 0.20, 0.50]
+
+    # Part A — Reproduce Figure 5.3B via 100,000-person Natural Frequency Simulation
+    bayes_rows = []
+    for prev in prevalences:
+        has_cond = rng.random(N_pop) < prev
+        test1_pos = np.where(has_cond, rng.random(N_pop) < se, rng.random(N_pop) < fpr)
+
+        tp = int(np.sum(has_cond & test1_pos))
+        fp = int(np.sum((~has_cond) & test1_pos))
+        emp_ppv = tp / (tp + fp)
+        exact_ppv = (prev * se) / (prev * se + (1.0 - prev) * fpr)
+
+        bayes_rows.append({
+            "Prev_%": prev * 100,
+            "TP_of_100k": tp,
+            "FP_of_100k": fp,
+            "Emp_PPV_%": round(emp_ppv * 100, 2),
+            "Exact_PPV_%": round(exact_ppv * 100, 2),
+        })
+
+    df_lab3 = pd.DataFrame(bayes_rows)
+    print("Part A — Exact vs. Simulated Single-Test PPV (Se=95%, Sp=90%, N=100,000):")
+    print(df_lab3.to_string(index=False))
+
+    # Part B — Sequential Two-Test Confirmation at 1% Base Rate: Independent vs. Correlated
+    prev = 0.01
+    has_cond = rng.random(N_pop) < prev
+
+    # Scenario 1: Conditionally independent second test (identical Se=0.95, Sp=0.90)
+    t1 = np.where(has_cond, rng.random(N_pop) < se, rng.random(N_pop) < fpr)
+    t2_indep = np.where(has_cond, rng.random(N_pop) < se, rng.random(N_pop) < fpr)
+    ppv_2_indep = np.mean(has_cond[t1 & t2_indep])
+
+    # Scenario 2: Correlated false positives — 8% of healthy people carry a stable
+    # confounding trait (e.g., high baseline anxiety) triggering BOTH tests 90% of the time;
+    # remaining 92% of healthy people trigger each test at ~3.04% (exact marginal FPR = 10%).
+    healthy = ~has_cond
+    confounder = healthy & (rng.random(N_pop) < 0.08)
+    p_fp_conf = 0.90
+    p_fp_clean = (fpr - 0.08 * p_fp_conf) / 0.92  # 0.030435 -> exact marginal FPR = 0.10
+
+    t1_corr = np.where(
+        has_cond,
+        rng.random(N_pop) < se,
+        np.where(confounder, rng.random(N_pop) < p_fp_conf, rng.random(N_pop) < p_fp_clean),
+    )
+    t2_corr = np.where(
+        has_cond,
+        rng.random(N_pop) < se,
+        np.where(confounder, rng.random(N_pop) < p_fp_conf, rng.random(N_pop) < p_fp_clean),
+    )
+    ppv_2_corr = np.mean(has_cond[t1_corr & t2_corr])
+
+    print("\nPart B — Sequential Two-Test Confirmation at 1% Base Rate (N=100,000):")
+    print(f"  Exact marginal FPR of correlated Test 1: {np.mean(t1_corr[healthy])*100:.2f}% (target: 10.00%)")
+    print(f"  Two INDEPENDENT positive tests -> Empirical PPV = {ppv_2_indep*100:.2f}% (exact Bayes: 47.69%)")
+    print(f"  Two CORRELATED  positive tests -> Empirical PPV = {ppv_2_corr*100:.2f}% "
+          f"(naive independence overestimates by {(ppv_2_indep - ppv_2_corr)*100:+.2f} pp!)")
+
+    # Optional quick diagnostic plot comparing simulated vs. exact PPV curve
+    fig, ax = plt.subplots(figsize=(6, 4))
+    p_grid = np.linspace(0.002, 0.50, 200)
+    ax.plot(p_grid * 100, (p_grid * se) / (p_grid * se + (1 - p_grid) * fpr) * 100,
+            lw=2.5, label="Exact Bayes PPV (Se=95%, Sp=90%)")
+    ax.scatter(df_lab3["Prev_%"], df_lab3["Emp_PPV_%"], color="coral", zorder=5,
+               label="Simulated PPV (N=100,000)")
+    ax.set(xlabel="Prior Prevalence (%)", ylabel="Posterior PPV (%)",
+           title="Exact vs. Monte Carlo Natural-Frequency PPV")
+    ax.legend()
+    plt.close(fig)  # Replace with plt.show() when running interactively
+
+def listing_05_10():
+    """Chapter 05, Code Listing 10."""
+    import numpy as np
+
+    x, n = 28, 40
+    p_hat = x / n
+    h = 1e-4
+
+    def ll_buggy(theta):
+        return x * np.log10(theta) + (n - x) * np.log10(1 - theta)
+
+    # Part (a): Compare against 95% LR cutoff (-1.9207)
+    diff_05 = ll_buggy(0.50) - ll_buggy(p_hat)
+    print("Normalized log-lik at 0.50:", round(diff_05, 4), "-> Inside 95% LR?", diff_05 >= -1.9207)
+
+    # Part (b): Estimate Observed Fisher Information J(p_hat)
+    J_est = (ll_buggy(p_hat + h) - 2 * ll_buggy(p_hat) + ll_buggy(p_hat - h)) / h
+    print("Estimated J(p_hat):", round(J_est, 4))
+
+    # Part (c): Compute PPV for prevalence=2%, Se=90%, Sp=95%
+    prev, se, sp = 0.02, 0.90, 0.95
+    ppv = (se * prev) / (se * prev + sp * (1 - prev))
+    print(f"Posterior PPV: {ppv*100:.2f}%")
+
+def listing_05_11():
+    """Chapter 05, Code Listing 11."""
+    # [Verified Python — Executed]
+    import numpy as np
+    from scipy import stats
+
+    x, n = 28, 40
+    p_hat = x / n
+    h = 1e-4
+    cutoff_95 = -0.5 * stats.chi2.ppf(0.95, df=1)  # -1.9207
+
+    def ll_fixed(theta):
+        # Fix 1: natural logarithm (base e)
+        return x * np.log(theta) + (n - x) * np.log(1.0 - theta)
+
+    # Part (a): Exact natural log-likelihood drop at 0.50
+    diff_05 = ll_fixed(0.50) - ll_fixed(p_hat)
+    print(f"Normalized log-lik at 0.50: {diff_05:.4f} -> Inside 95% LR? {diff_05 >= cutoff_95}")
+
+    # Part (b): Fix 2 — negative second finite difference divided by h**2
+    J_fixed = -(ll_fixed(p_hat + h) - 2.0 * ll_fixed(p_hat) + ll_fixed(p_hat - h)) / (h ** 2)
+    se_fixed = 1.0 / np.sqrt(J_fixed)
+    print(f"Estimated J(p_hat): {J_fixed:.4f} (exact: {n/(p_hat*(1-p_hat)):.4f}), SE: {se_fixed:.4f}")
+
+    # Part (c): Fix 3 — use False Positive Rate (1 - sp) for unaffected individuals
+    prev, se, sp = 0.02, 0.90, 0.95
+    ppv_fixed = (se * prev) / (se * prev + (1.0 - sp) * (1.0 - prev))
+    print(f"Posterior PPV: {ppv_fixed*100:.2f}%")
+
 if __name__ == "__main__":
-    print("Chapter 05: Likelihood Functions, Conditional Probability & Bayes' Theorem — 6 verified Python listings available.")
-    print("Available functions:", ['listing_05_01', 'listing_05_02', 'listing_05_03', 'listing_05_04', 'listing_05_05', 'listing_05_06'])
+    print("Chapter 05: Likelihood Functions, Conditional Probability & Bayes' Theorem — 11 verified Python listings available.")
+    print("Available functions:", ['listing_05_01', 'listing_05_02', 'listing_05_03', 'listing_05_04', 'listing_05_05', 'listing_05_06', 'listing_05_07', 'listing_05_08', 'listing_05_09', 'listing_05_10', 'listing_05_11'])

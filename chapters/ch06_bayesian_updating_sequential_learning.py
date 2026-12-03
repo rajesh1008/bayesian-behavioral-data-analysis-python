@@ -183,6 +183,175 @@ def listing_06_08():
     u = np.sum(stats.poisson.logpmf(y[:, None], mu=lam[None, :]), axis=0) + stats.gamma.logpdf(lam, a=10.0, scale=1.0 / 0.2)
     post = np.exp(u - (logsumexp(u) + np.log(dlam)))
 
+def listing_06_09():
+    """Chapter 06, Code Listing 9."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import pandas as pd
+    from scipy import stats
+
+    rng = np.random.default_rng(42)
+    y_all = rng.binomial(1, 0.80, size=5000)
+    checkpoints = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
+    priors = {
+        "Weak Beta(8,2) [n0=10]": (8, 2),
+        "Moderate Beta(80,20) [n0=100]": (80, 20),
+        "Strong Beta(800,200) [n0=1000]": (800, 200),
+    }
+
+    rows = []
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    for name, (a0, b0) in priors.items():
+        prev_n, prev_w, widths = None, None, []
+        for n in checkpoints:
+            k = int(y_all[:n].sum())
+            lo, hi = stats.beta.ppf([0.025, 0.975], a0 + k, b0 + n - k)
+            w = hi - lo
+            widths.append(w)
+            slope = (
+                np.nan
+                if prev_n is None
+                else (np.log(w) - np.log(prev_w)) / (np.log(n) - np.log(prev_n))
+            )
+            rows.append({"Prior": name, "N": n, "k/N": k / n, "CrI_Width": w, "Local_Slope": slope})
+            prev_n, prev_w = n, w
+        ax.loglog(checkpoints, widths, marker="o", lw=2.0, label=name)
+
+    ax.loglog(checkpoints, 0.35 * np.sqrt(10 / np.array(checkpoints)), "--", color="gray", label="Ref slope = -1/2")
+    ax.set_xlabel("Sample Size N (log scale)")
+    ax.set_ylabel("Exact 95% CrI Width (log scale)")
+    ax.set_title("Empirical Root-N Contraction Across Prior Strengths")
+    ax.legend(fontsize=8)
+    plt.tight_layout()
+    plt.close(fig)
+
+    df = pd.DataFrame(rows)
+    print("Matplotlib diagnostic figure built cleanly (3 curves + reference slope).")
+    print(df[df["N"].isin([10, 100, 500, 1000, 5000])].to_string(index=False, float_format=lambda x: f"{x:7.4f}"))
+
+def listing_06_10():
+    """Chapter 06, Code Listing 10."""
+    import numpy as np
+    from scipy import stats
+    from scipy.special import logsumexp
+
+    rng = np.random.default_rng(42)
+    mu_true, sigma_known = 520.0, 60.0
+    mu0, sigma0 = 500.0, 40.0
+    y_rt = rng.normal(mu_true, sigma_known, size=1000)
+
+    mu_grid = np.linspace(360.0, 640.0, 2801)
+    d_mu = mu_grid[1] - mu_grid[0]
+    prior_raw = stats.norm.pdf(mu_grid, loc=mu0, scale=sigma0)
+    log_prior = stats.norm.logpdf(mu_grid, loc=mu0, scale=sigma0)
+
+    print(f"{'N':>5} | {'MaxRawLik':>11} | {'RawMean':>9} | {'ClipMean':>9} | {'LSEMean':>9} | {'ExactMean':>9} | {'|LSE-Ex|':>9}")
+    for n in [10, 50, 100, 130, 140, 200, 500, 1000]:
+        yn = y_rt[:n]
+        prec0, prec_d = 1.0 / sigma0**2, n / sigma_known**2
+        exact_mean = (prec0 * mu0 + prec_d * yn.mean()) / (prec0 + prec_d)
+
+        # 1. Raw product -> crashes to NaN at N = 140
+        raw_lik = np.prod(stats.norm.pdf(yn[:, None], loc=mu_grid[None, :], scale=sigma_known), axis=0)
+        unnorm_raw = raw_lik * prior_raw
+        z_raw = np.sum(unnorm_raw) * d_mu
+        raw_mean = np.sum(mu_grid * (unnorm_raw / z_raw)) * d_mu if z_raw > 0 else np.nan
+
+        # 2. Dangerous floor-clip -> silently reverts to prior mean 500.0000!
+        unnorm_clip = np.maximum(raw_lik, 1e-300) * prior_raw
+        post_clip = unnorm_clip / (np.sum(unnorm_clip) * d_mu)
+        clip_mean = np.sum(mu_grid * post_clip) * d_mu
+
+        # 3. Log-space + Log-Sum-Exp -> exact across all N
+        log_unnorm = np.sum(stats.norm.logpdf(yn[:, None], loc=mu_grid[None, :], scale=sigma_known), axis=0) + log_prior
+        post_lse = np.exp(log_unnorm - (logsumexp(log_unnorm) + np.log(d_mu)))
+        lse_mean = np.sum(mu_grid * post_lse) * d_mu
+
+        print(f"{n:5d} | {raw_lik.max():11.3e} | {raw_mean:9.4f} | {clip_mean:9.4f} | {lse_mean:9.4f} | {exact_mean:9.4f} | {abs(lse_mean - exact_mean):9.2e}")
+
+def listing_06_11():
+    """Chapter 06, Code Listing 11."""
+    import numpy as np
+    from scipy import stats
+    from scipy.special import logsumexp
+
+    rng = np.random.default_rng(42)
+    N_trials = 100
+    y_stat = rng.binomial(1, 0.78, size=N_trials)
+
+    theta_grid = np.linspace(0.001, 0.999, 1000)
+    d_th = theta_grid[1] - theta_grid[0]
+    log_p0 = stats.beta.logpdf(theta_grid, a=4, b=2)
+
+    def run_sequential_grid(y_seq, log_prior_init):
+        log_p, mid_mean = log_prior_init.copy(), None
+        for t, yt in enumerate(y_seq, start=1):
+            log_p = log_p + yt * np.log(theta_grid) + (1 - yt) * np.log(1.0 - theta_grid)
+            log_p = log_p - (logsumexp(log_p) + np.log(d_th))
+            if t == len(y_seq) // 2:
+                mid_mean = float(np.sum(theta_grid * np.exp(log_p)) * d_th)
+        post = np.exp(log_p)
+        return post, mid_mean, float(np.sum(theta_grid * post) * d_th)
+
+    orders = {
+        "Chronological": y_stat,
+        "Reversed": y_stat[::-1],
+        "All-Hits-First": np.sort(y_stat)[::-1],
+        "All-Misses-First": np.sort(y_stat),
+        "Random-Shuffle": rng.permutation(y_stat),
+    }
+
+    print(f"Stationary data: {y_stat.sum()}/{N_trials} hits (rate = {y_stat.mean():.2f})")
+    ref_post = None
+    for label, seq in orders.items():
+        post, m50, m100 = run_sequential_grid(seq, log_p0)
+        ref_post = post if ref_post is None else ref_post
+        print(f"{label:18s} | Trial-50={m50:.4f} | Trial-100={m100:.4f} | Max|Δp|={np.max(np.abs(post - ref_post)):.2e}")
+
+    # Part B: Non-stationary fatigue drift (true theta decays 0.92 -> 0.52)
+    theta_drift = np.linspace(0.92, 0.52, N_trials)
+    y_drift = rng.binomial(1, theta_drift)
+    a_stat, b_stat, a_disc, b_disc, gamma = 4.0, 2.0, 4.0, 2.0, 0.95
+
+    print("\nNon-Stationary Fatigue Drift (true theta decays 0.92 -> 0.52):")
+    for t in range(1, N_trials + 1):
+        yt = y_drift[t - 1]
+        a_stat, b_stat = a_stat + yt, b_stat + (1.0 - yt)
+        a_disc, b_disc = gamma * a_disc + yt, gamma * b_disc + (1.0 - yt)
+        if t in [20, 40, 60, 80, 100]:
+            print(f"Trial {t:3d} | True θ_t={theta_drift[t - 1]:.3f} | Stationary={a_stat / (a_stat + b_stat):.3f} | Forgetting(γ=0.95)={a_disc / (a_disc + b_disc):.3f}")
+
+def listing_06_12():
+    """Chapter 06, Code Listing 12."""
+    y_days = np.array([45, 65, 70, 62, 70])
+    lam = np.linspace(10.0, 90.0, 801)
+    prior = stats.gamma.pdf(lam, a=10.0, scale=1.0 / 0.2)
+    post = np.ones_like(lam)
+    for yt in y_days:
+        post = post * stats.poisson.pmf(yt, lam) * prior   # Bug 1 & Bug 3
+        post = post / np.mean(post)                        # Bug 2
+
+def listing_06_13():
+    """Chapter 06, Code Listing 13."""
+    import numpy as np
+    from scipy import stats
+    from scipy.special import logsumexp
+
+    y_days = np.array([45, 65, 70, 62, 70])
+    lam = np.linspace(10.0, 90.0, 801)
+    d_lam = lam[1] - lam[0]
+
+    log_post = stats.gamma.logpdf(lam, a=10.0, scale=1.0 / 0.2)  # Prior applied ONCE
+    for yt in y_days:
+        log_post = log_post + stats.poisson.logpmf(yt, lam)       # Log-space addition
+
+    post = np.exp(log_post - (logsumexp(log_post) + np.log(d_lam)))
+    mean = np.sum(lam * post) * d_lam
+    sd = np.sqrt(np.sum(((lam - mean) ** 2) * post) * d_lam)
+    # Verified: mean=61.923077, sd=3.450838 (matches exact Gamma(322, 5.2) to 6 digits!)
+
 if __name__ == "__main__":
-    print("Chapter 06: Bayesian Updating, Prior Sensitivity & Sequential Learning — 8 verified Python listings available.")
-    print("Available functions:", ['listing_06_01', 'listing_06_02', 'listing_06_03', 'listing_06_04', 'listing_06_05', 'listing_06_06', 'listing_06_07', 'listing_06_08'])
+    print("Chapter 06: Bayesian Updating, Prior Sensitivity & Sequential Learning — 13 verified Python listings available.")
+    print("Available functions:", ['listing_06_01', 'listing_06_02', 'listing_06_03', 'listing_06_04', 'listing_06_05', 'listing_06_06', 'listing_06_07', 'listing_06_08', 'listing_06_09', 'listing_06_10', 'listing_06_11', 'listing_06_12', 'listing_06_13'])

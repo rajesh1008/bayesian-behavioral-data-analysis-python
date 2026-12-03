@@ -22,15 +22,15 @@ pytest -v tests/
 
 | Chapter | Topic | Python File | Code Listings |
 |---|---|---|---|
-| Ch 01 | Mathematical & Python Foundations | [ch01_math_python_foundations.py](chapters/ch01_math_python_foundations.py) | 9 |
-| Ch 02 | Probability Axioms & Random Variables | [ch02_probability_axioms_random_variables.py](chapters/ch02_probability_axioms_random_variables.py) | 5 |
-| Ch 03 | Discrete Probability Models (Binomial & Poisson) | [ch03_discrete_probability_models.py](chapters/ch03_discrete_probability_models.py) | 6 |
-| Ch 04 | Continuous Probability Models (Normal, LogNormal, Beta) | [ch04_continuous_probability_models.py](chapters/ch04_continuous_probability_models.py) | 7 |
-| Ch 05 | Likelihood Functions, Conditional Probability & Bayes' Theorem | [ch05_likelihood_conditional_bayes.py](chapters/ch05_likelihood_conditional_bayes.py) | 6 |
-| Ch 06 | Bayesian Updating, Prior Sensitivity & Sequential Learning | [ch06_bayesian_updating_sequential_learning.py](chapters/ch06_bayesian_updating_sequential_learning.py) | 8 |
+| Ch 01 | Mathematical & Python Foundations | [ch01_math_python_foundations.py](chapters/ch01_math_python_foundations.py) | 16 |
+| Ch 02 | Probability Axioms & Random Variables | [ch02_probability_axioms_random_variables.py](chapters/ch02_probability_axioms_random_variables.py) | 9 |
+| Ch 03 | Discrete Probability Models (Binomial & Poisson) | [ch03_discrete_probability_models.py](chapters/ch03_discrete_probability_models.py) | 12 |
+| Ch 04 | Continuous Probability Models (Normal, LogNormal, Beta) | [ch04_continuous_probability_models.py](chapters/ch04_continuous_probability_models.py) | 11 |
+| Ch 05 | Likelihood Functions, Conditional Probability & Bayes' Theorem | [ch05_likelihood_conditional_bayes.py](chapters/ch05_likelihood_conditional_bayes.py) | 11 |
+| Ch 06 | Bayesian Updating, Prior Sensitivity & Sequential Learning | [ch06_bayesian_updating_sequential_learning.py](chapters/ch06_bayesian_updating_sequential_learning.py) | 13 |
 | Ch 07 | Prior & Posterior Predictive Checks and Workflow | [ch07_predictive_checks_workflow.py](chapters/ch07_predictive_checks_workflow.py) | 7 |
 | Ch 08 | The Art and Science of Specifying Priors | [ch08_specifying_priors.py](chapters/ch08_specifying_priors.py) | 7 |
-| Ch 09 | Analytical Conjugacy, Grid Approximation & Importance Sampling | [ch09_conjugacy_grid_importance_sampling.py](chapters/ch09_conjugacy_grid_importance_sampling.py) | 4 |
+| Ch 09 | Analytical Conjugacy, Grid Approximation & Importance Sampling | [ch09_conjugacy_grid_importance_sampling.py](chapters/ch09_conjugacy_grid_importance_sampling.py) | 9 |
 | Ch 10 | MCMC: Metropolis-Hastings & Diagnostics | [ch10_mcmc_metropolis_hastings_diagnostics.py](chapters/ch10_mcmc_metropolis_hastings_diagnostics.py) | 6 |
 | Ch 11 | Hamiltonian Monte Carlo (HMC), NUTS & PyMC/Bambi | [ch11_hmc_nuts_pymc_bambi.py](chapters/ch11_hmc_nuts_pymc_bambi.py) | 6 |
 | Ch 12 | Bayesian Linear & LogNormal Regression | [ch12_bayesian_linear_lognormal_regression.py](chapters/ch12_bayesian_linear_lognormal_regression.py) | 5 |

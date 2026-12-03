@@ -156,6 +156,253 @@ def listing_01_09():
         l2 = np.sum(stats.lognorm.logpdf(rts, s=0.25, scale=np.exp(6.4)))
         return float(np.exp(l1 - special.logsumexp([l1, l2])))
 
+def listing_01_10():
+    """Chapter 01, Code Listing 10."""
+    # BROKEN STUDENT SCRIPT — DO NOT COPY!
+    rt_block1 = [480.0, 510.0, 495.0]
+    rt_block2 = [520.0, 540.0, 505.0]
+    avg_rt = (rt_block1 + rt_block2)  # Intended trial-wise sum, then divide by 2
+    # Suppose she realizes she can't divide a list by 2, so she converts AFTER '+':
+    avg_rt_fixed = np.array(rt_block1 + rt_block2) / 2.0
+
+    from scipy import stats
+    density_500 = stats.lognorm.pdf(500.0, s=0.25, scale=6.20)
+
+def listing_01_11():
+    """Chapter 01, Code Listing 11."""
+    # [Verified Python — Executed]
+    # Lab 1.1: Exact Power Sets, De Morgan's Laws, and Inclusion-Exclusion on Behavioral Data
+    import itertools
+    import numpy as np
+    import pandas as pd
+
+    rng = np.random.default_rng(42)
+
+    # 1. Exact power-set construction and De Morgan's Law verification
+    Omega = frozenset(["fast_RT", "slow_RT", "error", "lapse"])
+    A = frozenset(["fast_RT", "error"])
+    B = frozenset(["slow_RT", "error"])
+
+    power_set = [
+        frozenset(subset)
+        for r in range(len(Omega) + 1)
+        for subset in itertools.combinations(Omega, r)
+    ]
+    assert len(power_set) == 2 ** len(Omega), "Power-set cardinality law violated!"
+
+    # Verify De Morgan's Laws: (A U B)^c == A^c n B^c and (A n B)^c == A^c U B^c
+    comp = lambda S: Omega - S
+    dm1_lhs, dm1_rhs = comp(A | B), comp(A) & comp(B)
+    dm2_lhs, dm2_rhs = comp(A & B), comp(A) | comp(B)
+    assert dm1_lhs == dm1_rhs and dm2_lhs == dm2_rhs
+
+    print(f"|Omega| = {len(Omega)}, |P(Omega)| = {len(power_set)} (exact 2^{len(Omega)} = {2**len(Omega)})")
+    print(f"De Morgan 1 verified: {sorted(dm1_lhs)} == {sorted(dm1_rhs)}")
+    print(f"De Morgan 2 verified: {sorted(dm2_lhs)} == {sorted(dm2_rhs)}")
+
+    # 2. Behavioral screening simulation: 1,000 participants x 4 binary markers
+    n_subj = 1000
+    latent_fatigue = rng.normal(loc=0.0, scale=1.0, size=n_subj)
+    prob = lambda z: 1.0 / (1.0 + np.exp(-z))
+
+    df = pd.DataFrame({
+        "insomnia":  rng.binomial(1, prob(0.6 + 1.1 * latent_fatigue)),
+        "brain_fog": rng.binomial(1, prob(0.2 + 1.3 * latent_fatigue)),
+        "slow_RT":   rng.binomial(1, prob(-0.1 + 1.0 * latent_fatigue)),
+        "lapses":    rng.binomial(1, prob(-0.5 + 1.2 * latent_fatigue)),
+    })
+
+    # Count exact subsets using boolean masks (vectorized set operations)
+    E_ins = df["insomnia"] == 1
+    E_fog = df["brain_fog"] == 1
+    n_ins = int(E_ins.sum())
+    n_fog = int(E_fog.sum())
+    n_both = int((E_ins & E_fog).sum())
+    n_union = int((E_ins | E_fog).sum())
+
+    assert n_union == n_ins + n_fog - n_both, "Inclusion-exclusion identity failed!"
+
+    # Count distinct observed symptom profiles out of 2^4 = 16 possible
+    profiles = df.apply(tuple, axis=1).value_counts()
+    print(f"Participants with insomnia: {n_ins}, brain_fog: {n_fog}, both: {n_both}")
+    print(f"Union via inclusion-exclusion: {n_ins} + {n_fog} - {n_both} = {n_union} (direct mask: {n_union})")
+    print(f"Distinct observed 4-symptom profiles: {len(profiles)} / {2**4} possible")
+    print("Top 3 most frequent profiles (insomnia, brain_fog, slow_RT, lapses):")
+    for prof, cnt in profiles.head(3).items():
+        print(f"  {prof}: {cnt} participants ({cnt/n_subj:.1%})")
+
+def listing_01_12():
+    """Chapter 01, Code Listing 12."""
+    # [Verified Python — Executed]
+    # Lab 1.2: IEEE-754 Underflow Cliff, Tangent Inequality ln(x) <= x - 1, and Log-Sum-Exp Rescue
+    import numpy as np
+    from scipy.special import logsumexp
+
+    # 1. Pinpoint the exact IEEE-754 float64 underflow cliff for fair-coin sequences
+    n_grid = np.arange(1, 1201)
+    raw_lik_50 = 0.5 ** n_grid
+    first_zero_n = int(n_grid[raw_lik_50 == 0.0][0])
+    last_nonzero_n = first_zero_n - 1
+    print(f"Last nonzero raw likelihood (0.5^n): n = {last_nonzero_n} -> {0.5**last_nonzero_n:.3e}")
+    print(f"First underflowed raw likelihood:    n = {first_zero_n} -> {0.5**first_zero_n:.3e}")
+    print(f"Exact log-likelihood at n = {first_zero_n}: {first_zero_n * np.log(0.5):.4f} (zero precision loss!)")
+
+    # 2. Numerically verify the Figure 1.3A tangent inequality: ln(x) <= x - 1
+    x_dense = np.linspace(1e-6, 10.0, 50_000)
+    gap = (x_dense - 1.0) - np.log(x_dense)
+    min_idx = int(np.argmin(gap))
+    print(f"Tangent inequality min[(x - 1) - ln(x)] = {gap[min_idx]:.2e} at x = {x_dense[min_idx]:.6f}")
+    assert np.all(gap >= -1e-15), "Tangent inequality violated!"
+
+    # 3. Model comparison across 5 competing models when ALL raw likelihoods underflow
+    model_names = ["M1_Null", "M2_Additive", "M3_Attractor", "M4_CueBased", "M5_FullHier"]
+    log_evidences = np.array([-1205.4, -1198.2, -1195.8, -1196.5, -1201.0])
+
+    # Naive exponentiation fails completely (all 0.0 -> 0/0 = nan)
+    raw_ev = np.exp(log_evidences)
+    print(f"Naive np.exp(log_evidences): {raw_ev}")
+
+    # Exact posterior model weights via Log-Sum-Exp (assuming equal prior model probs)
+    log_Z = logsumexp(log_evidences)
+    post_weights = np.exp(log_evidences - log_Z)
+    assert np.isclose(post_weights.sum(), 1.0)
+
+    print(f"Log-Sum-Exp normalizer log(Z) = {log_Z:.4f}")
+    for name, le, w in zip(model_names, log_evidences, post_weights):
+        bf_vs_best = np.exp(le - log_evidences.max())
+        print(f"  {name:13s} | log p(y|M) = {le:8.1f} | Posterior Weight = {w:6.4f} | Relative Odds vs Best = {bf_vs_best:.4f}")
+
+def listing_01_13():
+    """Chapter 01, Code Listing 13."""
+    # [Verified Python — Executed]
+    # Lab 1.3: Stroop RT Simulation, Unit-Scale Area Check, Numerical Slope, & Vectorization Speed
+    import time
+    import numpy as np
+    import matplotlib
+    matplotlib.use("Agg")  # Non-interactive backend for headless reproducibility
+    import matplotlib.pyplot as plt
+    from scipy import stats
+    from scipy.integrate import trapezoid
+
+    rng = np.random.default_rng(42)
+
+    # 1. Simulate N = 5,000 Stroop reaction times (LogNormal in milliseconds)
+    N = 5000
+    mu_cong, sigma_true = 6.15, 0.24   # Congruent median = exp(6.15) = 468.72 ms
+    mu_incong = 6.30                   # Incongruent median = exp(6.30) = 544.57 ms
+
+    rt_cong_ms = rng.lognormal(mean=mu_cong, sigma=sigma_true, size=N)
+    rt_incong_ms = rng.lognormal(mean=mu_incong, sigma=sigma_true, size=N)
+
+    # 2. Verify PDF unit scaling (ms vs s) and numerical integral = 1.0
+    grid_ms = np.linspace(1.0, 3000.0, 30_000)
+    pdf_ms = stats.lognorm.pdf(grid_ms, s=sigma_true, scale=np.exp(mu_cong))
+    area_ms = trapezoid(pdf_ms, grid_ms)
+
+    grid_s = grid_ms / 1000.0
+    pdf_s = stats.lognorm.pdf(grid_s, s=sigma_true, scale=np.exp(mu_cong - np.log(1000.0)))
+    area_s = trapezoid(pdf_s, grid_s)
+
+    print(f"Congruent simulated median RT = {np.median(rt_cong_ms):.2f} ms (theoretical: {np.exp(mu_cong):.2f} ms)")
+    print(f"Incongruent simulated median RT = {np.median(rt_incong_ms):.2f} ms (theoretical: {np.exp(mu_incong):.2f} ms)")
+    print(f"Peak PDF in ms = {pdf_ms.max():.6f} (area = {area_ms:.6f})")
+    print(f"Peak PDF in s  = {pdf_s.max():.6f} (area = {area_s:.6f}) -> density > 1 yet total area == 1!")
+
+    # 3. Locate log-likelihood maximum for mu_incong using numerical slope (central finite difference)
+    log_y = np.log(rt_incong_ms)
+    def log_lik_mu(mu, log_data, sigma):
+        return np.sum(stats.norm.logpdf(log_data, loc=mu, scale=sigma))
+
+    h = 1e-5
+    mu_hat = float(np.mean(log_y))
+    for m_test in [6.10, mu_hat, 6.50]:
+        slope = (log_lik_mu(m_test + h, log_y, sigma_true) - log_lik_mu(m_test - h, log_y, sigma_true)) / (2 * h)
+        print(f"  At mu = {m_test:.5f}: log-likelihood = {log_lik_mu(m_test, log_y, sigma_true):10.3f}, numeric slope = {slope:+10.3f}")
+
+    # 4. Vectorized NumPy vs Python loop benchmark for computing 5,000 log-RTs
+    rt_list = rt_incong_ms.tolist()
+    t0 = time.perf_counter()
+    res_loop = [float(np.log(x)) for x in rt_list]
+    t_loop = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    res_vec = np.log(rt_incong_ms)
+    t_vec = (time.perf_counter() - t0) * 1000.0
+
+    assert np.allclose(res_loop, res_vec)
+    print(f"Loop time: {t_loop:.3f} ms | Vectorized NumPy time: {t_vec:.3f} ms | Speedup: {t_loop/max(t_vec, 1e-9):.1f}x")
+
+    # 5. Optional diagnostic plot of simulated Stroop distributions (closed cleanly)
+    fig, ax = plt.subplots(figsize=(6, 3.5))
+    ax.hist(rt_cong_ms, bins=50, density=True, alpha=0.5, label="Congruent")
+    ax.hist(rt_incong_ms, bins=50, density=True, alpha=0.5, label="Incongruent")
+    ax.set(xlabel="Reaction Time (ms)", ylabel="Density (1/ms)", title="Simulated Stroop LogNormal RTs")
+    ax.legend()
+    plt.close(fig)
+
+def listing_01_14():
+    """Chapter 01, Code Listing 14."""
+    import numpy as np
+    from scipy import stats
+
+    # Buggy Script — Find and fix all 5 errors!
+    rt_base = list(np.random.lognormal(6.1, 0.25, 50))
+    rt_stroop = list(np.random.lognormal(6.3, 0.25, 50))
+
+    all_sum = rt_base + rt_stroop
+    diff_matrix = np.array(rt_stroop) - np.array(rt_base).reshape(-1, 1)
+
+    lik_stroop = np.prod(stats.lognorm.pdf(rt_stroop, s=0.25, scale=6.3))
+    print("Mean difference:", diff_matrix.mean(), "| Joint likelihood:", lik_stroop)
+
+def listing_01_15():
+    """Chapter 01, Code Listing 15."""
+    # [Verified Python — Executed Pattern]
+    import numpy as np
+    from scipy import stats
+
+    rng = np.random.default_rng(42)
+
+    # 1. Keep data directly as seeded NumPy arrays
+    n_trials = 50
+    mu_base, mu_stroop, sigma = 6.1, 6.3, 0.25
+    rt_base = rng.lognormal(mean=mu_base, sigma=sigma, size=n_trials)
+    rt_stroop = rng.lognormal(mean=mu_stroop, sigma=sigma, size=n_trials)
+
+    # 2. True element-wise paired sum & difference with strict shape assertions
+    assert rt_base.shape == rt_stroop.shape == (n_trials,)
+    paired_sum = rt_base + rt_stroop
+    paired_diff = rt_stroop - rt_base
+    assert paired_diff.shape == (n_trials,), "Unexpected broadcasting shape!"
+
+    # 3. Correct LogNormal scale=np.exp(mu) AND stable log-likelihood sum
+    dist_stroop = stats.lognorm(s=sigma, scale=np.exp(mu_stroop))
+    assert np.isclose(dist_stroop.median(), np.exp(mu_stroop))
+
+    log_lik_stroop = float(np.sum(dist_stroop.logpdf(rt_stroop)))
+    assert np.isfinite(log_lik_stroop), "Log-likelihood is non-finite!"
+
+    print(f"Mean paired Stroop effect: {paired_diff.mean():.2f} ms")
+    print(f"Exact joint log-likelihood (50 trials): {log_lik_stroop:.3f}")
+
+def listing_01_16():
+    """Chapter 01, Code Listing 16."""
+    import itertools
+    import numpy as np
+    import pandas as pd
+
+    def simulate_eeg_n400(n_trials_per_cell: int = 20, seed: int = 42) -> pd.DataFrame:
+        """Simulate a 2x2x2x2 EEG N400 experiment with defensive shape checks."""
+        rng = np.random.default_rng(seed)
+        cells = list(itertools.product([0, 1], repeat=4))
+        assert len(cells) == 16, "Expected exactly 2^4 = 16 factorial cells!"
+        df = pd.DataFrame(cells * n_trials_per_cell, columns=["syntax", "plaus", "freq", "ctx"])
+        eta = -0.8 + 0.5 * df["syntax"] + 1.4 * df["plaus"] + 0.4 * df["freq"] + 0.6 * df["ctx"]
+        prob_elevated = 1.0 / (1.0 + np.exp(-eta))
+        df["n400_elevated"] = rng.binomial(n=1, p=prob_elevated)
+        assert len(df) == 16 * n_trials_per_cell and df["n400_elevated"].isin([0, 1]).all()
+        return df
+
 if __name__ == "__main__":
-    print("Chapter 01: Mathematical & Python Foundations — 9 verified Python listings available.")
-    print("Available functions:", ['listing_01_01', 'listing_01_02', 'listing_01_03', 'listing_01_04', 'listing_01_05', 'listing_01_06', 'listing_01_07', 'listing_01_08', 'listing_01_09'])
+    print("Chapter 01: Mathematical & Python Foundations — 16 verified Python listings available.")
+    print("Available functions:", ['listing_01_01', 'listing_01_02', 'listing_01_03', 'listing_01_04', 'listing_01_05', 'listing_01_06', 'listing_01_07', 'listing_01_08', 'listing_01_09', 'listing_01_10', 'listing_01_11', 'listing_01_12', 'listing_01_13', 'listing_01_14', 'listing_01_15', 'listing_01_16'])
