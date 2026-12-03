@@ -1,6 +1,6 @@
 # Bayesian Data Analysis for the Behavioral Sciences — Python Code Repository
 
-Chapter-wise executable Python 3.12 code (`NumPy`, `SciPy`, `Pandas`, `Matplotlib`, `PyMC`, `Bambi`, `ArviZ`), reusable Bayesian algorithm libraries, simulated behavioral datasets, interactive Jupyter notebooks, and automated `pytest` unit tests accompanying the 36-chapter textbook (built as an independent Python-first self-study companion expanding NPTEL `106104844`, Prof. Himanshu Yadav, IIT Kanpur).
+Chapter-wise executable Python 3.12 code (`NumPy`, `SciPy`, `Pandas`, `Matplotlib`, `PyMC`, `Bambi`, `ArviZ`), reusable Bayesian algorithm libraries, simulated behavioral datasets, interactive Jupyter notebooks, and automated `pytest` unit tests accompanying the 36-chapter textbook.
 
 ## Quickstart
 ```bash

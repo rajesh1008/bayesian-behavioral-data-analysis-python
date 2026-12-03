@@ -1,5 +1,5 @@
-"""bayesian_behavioral_lab.py — Verified Python Reference Implementation for NPTEL 106104844.
-Covers every computational algorithm taught in Prof. Himanshu Yadav's course, translated
+"""bayesian_behavioral_lab.py — Verified Python Reference Implementation 
+Covers every computational algorithm translated
 from R/brms/Stan into tested, reproducible NumPy, SciPy, PyMC, Bambi, and ArviZ code.
 """
 from __future__ import annotations
