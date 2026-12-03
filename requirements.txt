@@ -1,0 +1,11 @@
+numpy>=2.0
+scipy>=1.14
+pandas>=2.2
+matplotlib>=3.9
+seaborn>=0.13
+pymc>=5.20
+bambi>=0.15
+arviz>=0.20
+statsmodels>=0.14
+pytest>=8.0
+nbformat>=5.10
